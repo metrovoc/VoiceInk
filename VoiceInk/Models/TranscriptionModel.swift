@@ -112,8 +112,9 @@ struct CloudModel: TranscriptionModel {
     let isMultilingualModel: Bool
     let supportsStreaming: Bool
     let supportedLanguages: [String: String]
+    let recordedOnlyLanguages: [String: String]
 
-    init(id: UUID = UUID(), name: String, displayName: String, description: String, provider: ModelProvider, speed: Double, accuracy: Double, isMultilingual: Bool, supportsStreaming: Bool = false, supportedLanguages: [String: String]) {
+    init(id: UUID = UUID(), name: String, displayName: String, description: String, provider: ModelProvider, speed: Double, accuracy: Double, isMultilingual: Bool, supportsStreaming: Bool = false, supportedLanguages: [String: String], recordedOnlyLanguages: [String: String] = [:]) {
         self.id = id
         self.name = name
         self.displayName = displayName
@@ -124,6 +125,7 @@ struct CloudModel: TranscriptionModel {
         self.isMultilingualModel = isMultilingual
         self.supportsStreaming = supportsStreaming
         self.supportedLanguages = supportedLanguages
+        self.recordedOnlyLanguages = recordedOnlyLanguages
     }
 }
 

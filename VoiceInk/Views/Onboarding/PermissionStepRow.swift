@@ -103,7 +103,7 @@ struct PermissionStepRow: View {
 
     private var statusTone: Color {
         switch status {
-        case .denied, .restricted:
+        case .denied, .restricted, .limited:
             return AppTheme.Status.error
         default:
             return AppTheme.Text.secondary

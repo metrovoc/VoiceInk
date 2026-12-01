@@ -97,7 +97,7 @@ enum DirectTextTyper {
     private static let interChunkDelay: UInt64 = 10_000_000
 
     static func type(_ text: String, autoSendKey: AutoSendKey) async -> Result {
-        guard AXIsProcessTrusted(),
+        guard ControlPermission.isGranted,
               let chunks = TextTypingPlan.unicodeChunks(for: text),
               !chunks.isEmpty,
               let source = CGEventSource(stateID: .privateState) else {
@@ -168,7 +168,7 @@ enum RemoteTextTyper {
     ]
 
     static func type(_ text: String, autoSendKey: AutoSendKey) async -> Result {
-        guard AXIsProcessTrusted(),
+        guard ControlPermission.isGranted,
               !Task.isCancelled,
               let source = CGEventSource(stateID: .privateState),
               let keyMap = currentKeyboardMap() else {

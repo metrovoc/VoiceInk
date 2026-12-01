@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CoreGraphics
 import Foundation
 import Testing
@@ -587,6 +588,206 @@ struct UpstreamAdoptionTests {
         #expect(mediaController.contains("private var mutedDeviceIDs: Set<AudioDeviceID>"))
         #expect(mediaController.contains("for deviceID in Array(mutedDeviceIDs)"))
         #expect(playbackController.contains("activeRecordingSessionID == sessionID"))
+    }
+
+    @Test func websiteTriggersMatchHostBoundariesPathsAndPorts() throws {
+        let target = try #require(
+            WebsiteTriggerMatcher.target(
+                fromBrowserURL: "https://WWW.Docs.Example.com:8443/guide/getting%20started/page?tab=one"
+            )
+        )
+
+        #expect(WebsiteTriggerMatcher.matches(trigger: "example.com", target: target))
+        #expect(WebsiteTriggerMatcher.matches(trigger: "docs.example.com/guide/getting started", target: target))
+        #expect(WebsiteTriggerMatcher.matches(trigger: "https://example.com:8443/guide", target: target))
+        #expect(!WebsiteTriggerMatcher.matches(trigger: "example.com:443", target: target))
+        #expect(!WebsiteTriggerMatcher.matches(trigger: "docs.example.com/guid", target: target))
+
+        let deceptiveHost = try #require(
+            WebsiteTriggerMatcher.target(fromBrowserURL: "https://notexample.com/guide")
+        )
+        #expect(!WebsiteTriggerMatcher.matches(trigger: "example.com", target: deceptiveHost))
+        #expect(WebsiteTriggerMatcher.target(fromBrowserURL: "not a url") == nil)
+    }
+
+    @Test func controlPermissionRequiresFullAccessStartingWithMacOS273() {
+        let macOS272 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+        let macOS273 = OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)
+
+        #expect(
+            ControlPermission.evaluateStatus(
+                isAccessibilityTrusted: true,
+                isTrustedForAllApplications: false,
+                operatingSystemVersion: macOS272
+            ) == .granted
+        )
+        #expect(
+            ControlPermission.evaluateStatus(
+                isAccessibilityTrusted: true,
+                isTrustedForAllApplications: false,
+                operatingSystemVersion: macOS273
+            ) == .chosenAppsOnly
+        )
+        #expect(
+            ControlPermission.evaluateStatus(
+                isAccessibilityTrusted: true,
+                isTrustedForAllApplications: true,
+                operatingSystemVersion: macOS273
+            ) == .granted
+        )
+        #expect(
+            ControlPermission.evaluateStatus(
+                isAccessibilityTrusted: false,
+                isTrustedForAllApplications: true,
+                operatingSystemVersion: macOS273
+            ) == .notGranted
+        )
+        #expect(ControlPermission.settingsName(on: macOS273) == "System & App Protection Override")
+    }
+
+    @Test func decemberCloudCatalogUsesCurrentProviderModelsAndLanguageRouting() throws {
+        let soniox = try #require(SonioxProvider().models.first)
+        #expect(soniox.name == "stt-async-v6")
+        #expect(soniox.supportsStreaming)
+
+        let elevenLabs = try #require(
+            ElevenLabsProvider().models.first { $0.name == ElevenLabsProvider.ScribeModel.v3.rawValue }
+        )
+        #expect(elevenLabs.displayName == "Scribe V3")
+        #expect(elevenLabs.supportsStreaming)
+        #expect(ElevenLabsProvider.ScribeModel.v3.streamingName == "scribe_v3_live")
+
+        let assemblyAI = try #require(
+            AssemblyAIProvider().models.first { $0.name == AssemblyAIProvider.stt37RealtimeModel }
+        )
+        #expect(assemblyAI.displayName == "STT-3.7")
+        #expect(assemblyAI.supportedLanguages["ja"] == "Japanese")
+        #expect(assemblyAI.recordedOnlyLanguages["pl"]?.contains("Universal-2") == true)
+        #expect(TranscriptionLanguageSupport.languages(for: assemblyAI, realtimeEnabled: true)["pl"] == nil)
+        #expect(TranscriptionLanguageSupport.languages(for: assemblyAI, realtimeEnabled: false)["pl"] != nil)
+        #expect(try AssemblyAIProvider.recordedModel(for: assemblyAI.name, language: "fr") == "assemblyai-stt-3-7")
+        #expect(try AssemblyAIProvider.recordedModel(for: assemblyAI.name, language: "pl") == "universal-2")
+    }
+
+    @Test func decemberCloudModelMigrationPreservesSelections() throws {
+        let suiteName = "VoiceInkTests.DecemberCloudMigration.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(true, forKey: "streaming-keys-migrated")
+        defaults.set(true, forKey: "mistral-voxtral-3-migrated")
+        defaults.set("stt-rt-v5", forKey: "CurrentTranscriptionModel")
+        defaults.set(
+            try JSONSerialization.data(withJSONObject: [
+                ["selectedTranscriptionModelName": "universal-3-5-pro"],
+                ["selectedWhisperModel": "universal-2"],
+            ]),
+            forKey: "modeConfigurationsV2"
+        )
+
+        StreamingKeysMigration.run(in: defaults)
+
+        #expect(defaults.string(forKey: "CurrentTranscriptionModel") == "stt-async-v6")
+        let migratedData = try #require(defaults.data(forKey: "modeConfigurationsV2"))
+        let migrated = try #require(
+            try JSONSerialization.jsonObject(with: migratedData) as? [[String: Any]]
+        )
+        #expect(migrated[0]["selectedTranscriptionModelName"] as? String == AssemblyAIProvider.stt37RealtimeModel)
+        #expect(migrated[1]["selectedWhisperModel"] as? String == AssemblyAIProvider.stt37RealtimeModel)
+    }
+
+    @MainActor
+    @Test func pasteReadWatcherDistinguishesReadsBeforeAndAfterPasteCommand() async {
+        let receivedWatcher = PasteReadWatcher(text: "hello")
+        let receivedItem = NSPasteboardItem()
+        receivedWatcher.commandWillPost()
+        receivedWatcher.pasteboard(nil, item: receivedItem, provideDataForType: .string)
+        #expect(await receivedWatcher.waitForVerdict(processID: nil) == .received)
+        #expect(receivedItem.string(forType: .string) == "hello")
+
+        let earlyWatcher = PasteReadWatcher(text: "hello")
+        earlyWatcher.pasteboard(nil, item: NSPasteboardItem(), provideDataForType: .string)
+        earlyWatcher.commandWillPost()
+        #expect(await earlyWatcher.waitForVerdict(processID: nil) == .unknown)
+    }
+
+    @Test func incompleteCompiledModelsAreNotReportedAsReady() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VoiceInkModelReadiness-\(UUID().uuidString)", isDirectory: true)
+        let model = root.appendingPathComponent("encoder.mlmodelc", isDirectory: true)
+        try FileManager.default.createDirectory(at: model, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        #expect(!FluidAudioModelManager.modelFileIsReady(at: model))
+        try Data([0x01]).write(to: model.appendingPathComponent("coremldata.bin"))
+        #expect(FluidAudioModelManager.modelFileIsReady(at: model))
+        try Data().write(to: model.appendingPathComponent("download.partial"))
+        #expect(!FluidAudioModelManager.modelFileIsReady(at: model))
+    }
+
+    @Test func largeWavRoundTripPreservesSampleLevelAcrossWriteBlocks() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VoiceInkAudioProcessor-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let samples = [Float](repeating: 0.25, count: 70_000)
+        let processor = AudioProcessor()
+
+        try processor.saveSamplesAsWav(samples: samples, to: url)
+        let decoded = try await processor.processAudioToSamples(url)
+
+        #expect(decoded.count == samples.count)
+        #expect(abs((decoded.first ?? 0) - 0.25) < 0.001)
+        #expect(abs((decoded.last ?? 0) - 0.25) < 0.001)
+    }
+
+    @Test func longResamplingKeepsConverterStateAcrossInputChunks() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VoiceInkAudioResampling-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let inputFormat = try #require(
+            AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: 48_000,
+                channels: 1,
+                interleaved: false
+            )
+        )
+        do {
+            let inputFile = try AVAudioFile(
+                forWriting: url,
+                settings: inputFormat.settings,
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+            let buffer = try #require(
+                AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: 100_000)
+            )
+            buffer.frameLength = buffer.frameCapacity
+            let channel = try #require(buffer.floatChannelData?[0])
+            channel.initialize(repeating: 0.25, count: Int(buffer.frameLength))
+            for _ in 0..<6 {
+                try inputFile.write(from: buffer)
+            }
+        }
+
+        let decoded = try await AudioProcessor().processAudioToSamples(url)
+        #expect(abs(decoded.count - 200_000) <= 128)
+        let stableSamples = decoded.dropFirst(100).prefix(1_000)
+        let average = stableSamples.reduce(0, +) / Float(stableSamples.count)
+        #expect(abs(average - 0.25) < 0.001)
+    }
+
+    @Test func recordingReliabilityAdoptionsRemainWiredToTheirLifecycles() throws {
+        let recorder = try readProjectSource("VoiceInk/Recorder.swift")
+        let whisper = try readProjectSource("VoiceInk/Transcription/Whisper/LibWhisper.swift")
+        let recorderUI = try readProjectSource("VoiceInk/Transcription/Engine/RecorderUIManager.swift")
+
+        #expect(recorder.contains("ScreenSleepPreventer.shared.start()"))
+        #expect(recorder.contains("ScreenSleepPreventer.shared.stop()"))
+        #expect(whisper.contains("params.n_max_text_ctx = 0"))
+        #expect(whisper.contains("params.carry_initial_prompt = true"))
+        #expect(recorderUI.contains("screenSelection.resolve()"))
+        #expect(recorderUI.contains("screenSelection.reset()"))
     }
 
     private func testTranscriptionModel(name: String, displayName: String) -> CloudModel {

@@ -331,13 +331,13 @@ class ModeManager: ObservableObject {
     }
 
     func getConfigurationForURL(_ url: String) -> ModeConfig? {
-        let cleanedURL = cleanURL(url)
+        guard let target = WebsiteTriggerMatcher.target(fromBrowserURL: url) else {
+            return nil
+        }
         
         for config in configurations.filter({ $0.isEnabled }) {
             for urlConfig in config.allURLConfigs {
-                let configURL = cleanURL(urlConfig.url)
-
-                if cleanedURL.contains(configURL) {
+                if WebsiteTriggerMatcher.matches(trigger: urlConfig.url, target: target) {
                     return config
                 }
             }

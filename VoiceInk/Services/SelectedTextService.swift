@@ -53,7 +53,7 @@ enum SelectedTextService {
         guard let target else { return nil }
 
         let isAccessibilityTrusted = await Task.detached(priority: .utility) {
-            AXIsProcessTrusted()
+            ControlPermission.isGranted
         }.value
         guard isAccessibilityTrusted else {
             logger.debug("Accessibility is not trusted; selected text capture skipped")

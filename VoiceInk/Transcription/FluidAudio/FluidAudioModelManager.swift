@@ -146,7 +146,7 @@ class FluidAudioModelManager: ObservableObject {
         case .parakeetUnified:
             let directory = cacheDirectory(for: modelName)
             return Self.parakeetUnifiedRequiredFiles.allSatisfy {
-                FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+                Self.modelFileIsReady(at: directory.appendingPathComponent($0))
             }
         case .parakeet(let version):
             return AsrModels.modelsExist(at: cacheDirectory(for: version), version: version)
@@ -345,7 +345,7 @@ class FluidAudioModelManager: ObservableObject {
         ]
 
         let requiredFilesExist = requiredFiles.allSatisfy {
-            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+            modelFileIsReady(at: directory.appendingPathComponent($0))
         }
         guard requiredFilesExist else { return false }
 
@@ -353,16 +353,38 @@ class FluidAudioModelManager: ObservableObject {
             "decoder_joint_argmax.mlmodelc",
             "decoder_joint_noencproj.mlmodelc",
             "decoder_joint.mlmodelc",
-        ].contains { FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path) }
+        ].contains { modelFileIsReady(at: directory.appendingPathComponent($0)) }
         let hasBareDecoderAndJoint =
-            FileManager.default.fileExists(
-                atPath: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.decoderFile).path
+            modelFileIsReady(
+                at: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.decoderFile)
             )
-            && FileManager.default.fileExists(
-                atPath: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.jointFile).path
+            && modelFileIsReady(
+                at: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.jointFile)
             )
 
         return hasFusedDecoder || hasBareDecoderAndJoint
+    }
+
+    nonisolated static func modelFileIsReady(at url: URL) -> Bool {
+        let fileManager = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+            return false
+        }
+        guard url.pathExtension == "mlmodelc" else { return true }
+        guard isDirectory.boolValue,
+              fileManager.fileExists(atPath: url.appendingPathComponent("coremldata.bin").path),
+              let enumerator = fileManager.enumerator(
+                at: url,
+                includingPropertiesForKeys: nil
+              ) else {
+            return false
+        }
+
+        for case let fileURL as URL in enumerator where fileURL.pathExtension == "partial" {
+            return false
+        }
+        return true
     }
 
     nonisolated private static func parakeetUnifiedCacheDirectory() -> URL {

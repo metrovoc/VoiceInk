@@ -8,6 +8,7 @@ enum StreamingKeysMigration {
             defaults.set(true, forKey: "streaming-keys-migrated")
         }
         migrateVoxtral3SelectionsIfNeeded(in: defaults)
+        migrateCurrentCloudModelsIfNeeded(in: defaults)
     }
 
     private static func migrateLegacyStreamingKeys(in defaults: UserDefaults) {
@@ -99,6 +100,46 @@ enum StreamingKeysMigration {
             if changed,
                let migrated = try? JSONSerialization.data(withJSONObject: configurations) {
                 defaults.set(migrated, forKey: modeKey)
+            }
+        }
+
+        defaults.set(true, forKey: migrationKey)
+    }
+
+    private static func migrateCurrentCloudModelsIfNeeded(in defaults: UserDefaults) {
+        let migrationKey = "december-2026-cloud-models-migrated"
+        guard !defaults.bool(forKey: migrationKey) else { return }
+
+        let replacements = [
+            "stt-async-v5": "stt-async-v6",
+            "stt-rt-v5": "stt-async-v6",
+            "universal-3-pro": AssemblyAIProvider.stt37RealtimeModel,
+            "universal-3-5-pro": AssemblyAIProvider.stt37RealtimeModel,
+            "universal-streaming": AssemblyAIProvider.stt37RealtimeModel,
+            "universal-2": AssemblyAIProvider.stt37RealtimeModel,
+        ]
+
+        if let selected = defaults.string(forKey: "CurrentTranscriptionModel"),
+           let replacement = replacements[selected] {
+            defaults.set(replacement, forKey: "CurrentTranscriptionModel")
+        }
+
+        for key in ["modeConfigurationsV2", "powerModeConfigurationsV2"] {
+            guard let data = defaults.data(forKey: key),
+                  var configurations = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+                continue
+            }
+            var changed = false
+            for index in configurations.indices {
+                for field in ["selectedTranscriptionModelName", "selectedWhisperModel"] {
+                    guard let selected = configurations[index][field] as? String,
+                          let replacement = replacements[selected] else { continue }
+                    configurations[index][field] = replacement
+                    changed = true
+                }
+            }
+            if changed, let migrated = try? JSONSerialization.data(withJSONObject: configurations) {
+                defaults.set(migrated, forKey: key)
             }
         }
 

@@ -8,6 +8,7 @@ struct Shortcut: Codable, Equatable {
     }
 
     private static let genericModifierKeyCode = UInt16.max
+    static let globeKeyCode: UInt16 = 179
 
     let kind: Kind
     let keyCode: UInt16

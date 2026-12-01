@@ -181,7 +181,7 @@ class SystemInfoService {
         ModeManager.shared.currentEffectiveConfiguration?.selectedAIModel ?? "None selected"
     }
     private func getAccessibilityStatus() -> String {
-        return AXIsProcessTrusted() ? "Granted" : "Not Granted"
+        return ControlPermission.diagnosticValue
     }
 
     private func getScreenRecordingStatus() -> String {

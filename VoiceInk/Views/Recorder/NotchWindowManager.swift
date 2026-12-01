@@ -32,13 +32,13 @@ class NotchWindowManager {
         }
     }
 
-    func prepare() {
-        if panel == nil { initializeWindow() }
+    func prepare(on screen: NSScreen? = nil) {
+        if panel == nil { initializeWindow(on: screen) }
     }
 
-    func show() {
-        prepare()
-        panel?.show()
+    func show(on screen: NSScreen? = nil) {
+        prepare(on: screen)
+        panel?.show(on: screen)
     }
 
     func hide() {
@@ -49,9 +49,9 @@ class NotchWindowManager {
         deinitializeWindow()
     }
 
-    private func initializeWindow() {
+    private func initializeWindow(on screen: NSScreen?) {
         deinitializeWindow()
-        let metrics = NotchRecorderPanel.calculateWindowMetrics()
+        let metrics = NotchRecorderPanel.calculateWindowMetrics(screen: screen)
         let newMetricsModel = NotchRecorderMetricsModel(metrics: metrics)
         let newPanel = NotchRecorderPanel(contentRect: metrics.frame)
         newPanel.onMetricsChanged = { [weak newMetricsModel] metrics in

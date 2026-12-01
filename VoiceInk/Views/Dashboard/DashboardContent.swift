@@ -92,7 +92,7 @@ struct DashboardContent: View {
     @State private var hasLoadedStatsSnapshot: Bool = false
     @State private var dashboardStatsTask: Task<Void, Never>?
     @State private var isModelStatsPanelPresented = false
-    @State private var isAccessibilityEnabled = AXIsProcessTrusted()
+    @State private var isAccessibilityEnabled = ControlPermission.isGranted
     @State private var isSystemInfoCopied = false
 
     init(modelContext: ModelContext) {
@@ -176,13 +176,11 @@ struct DashboardContent: View {
     }
 
     private func refreshAccessibilityStatus() {
-        isAccessibilityEnabled = AXIsProcessTrusted()
+        isAccessibilityEnabled = ControlPermission.isGranted
     }
 
     private func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        ControlPermission.openSettings()
     }
     
     private func loadDashboardStatsEfficiently() async {

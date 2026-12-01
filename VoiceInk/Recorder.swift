@@ -173,6 +173,7 @@ final class Recorder: NSObject, ObservableObject {
         activeRecordingContinuity = continuity
         mediaController.beginRecordingSession(continuity.sessionID)
         playbackController.beginRecordingSession(continuity.sessionID)
+        ScreenSleepPreventer.shared.start()
         #if DEBUG
         logger.debug("Recording start preflight completed elapsed=\(elapsed(), format: .fixed(precision: 3), privacy: .public)s")
         #endif
@@ -257,6 +258,7 @@ final class Recorder: NSObject, ObservableObject {
             }
         }
         activeRecordingContinuity = nil
+        ScreenSleepPreventer.shared.stop()
         onAudioChunk = nil
         hardwareController.finishStopRecording()
 

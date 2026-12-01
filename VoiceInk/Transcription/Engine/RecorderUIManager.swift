@@ -67,6 +67,7 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
 
     private var notchWindowManager: NotchWindowManager?
     private var miniWindowManager: MiniWindowManager?
+    private var screenSelection = RecorderScreenSelection()
 
     private weak var engine: VoiceInkEngine?
     private var recorder: Recorder?
@@ -103,12 +104,13 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
 
     private func showRecorderPanel() {
         guard let engine = engine, let recorder = recorder else { return }
+        let screen = screenSelection.resolve()
 
         switch recorderPanelStyle {
         case .notch:
-            notchWindowManager(for: engine, recorder: recorder).show()
+            notchWindowManager(for: engine, recorder: recorder).show(on: screen)
         case .mini:
-            miniWindowManager(for: engine, recorder: recorder).show()
+            miniWindowManager(for: engine, recorder: recorder).show(on: screen)
         }
     }
 
@@ -177,6 +179,7 @@ class RecorderUIManager: ObservableObject, RecorderPanelPresenting {
     }
 
     private func hideRecorderPanel() {
+        screenSelection.reset()
         switch recorderPanelStyle {
         case .notch:
             notchWindowManager?.hide()

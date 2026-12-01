@@ -12,6 +12,10 @@ enum BrowserType {
     case vivaldi
     case orion
     case yandex
+    case helium
+    case ardia
+    case yab
+    case aside
     
     var scriptName: String {
         switch self {
@@ -24,6 +28,10 @@ enum BrowserType {
         case .vivaldi: return "vivaldiURL"
         case .orion: return "orionURL"
         case .yandex: return "yandexURL"
+        case .helium: return "heliumURL"
+        case .ardia: return "ardiaURL"
+        case .yab: return "yabURL"
+        case .aside: return "asideURL"
         }
     }
     
@@ -38,6 +46,10 @@ enum BrowserType {
         case .vivaldi: return "com.vivaldi.Vivaldi"
         case .orion: return "com.kagi.kagimacOS"
         case .yandex: return "ru.yandex.desktop.yandex-browser"
+        case .helium: return "net.imput.helium"
+        case .ardia: return "com.ardia.browser"
+        case .yab: return "dev.serafim.fast"
+        case .aside: return "at.studio.AsideBrowser"
         }
     }
     
@@ -52,11 +64,15 @@ enum BrowserType {
         case .vivaldi: return "Vivaldi"
         case .orion: return "Orion"
         case .yandex: return "Yandex Browser"
+        case .helium: return "Helium"
+        case .ardia: return "Ardia"
+        case .yab: return "Yab"
+        case .aside: return "Aside"
         }
     }
     
     static var allCases: [BrowserType] {
-        [.safari, .arc, .chrome, .edge, .brave, .opera, .vivaldi, .orion, .yandex]
+        [.safari, .arc, .chrome, .edge, .brave, .opera, .vivaldi, .orion, .yandex, .helium, .ardia, .yab, .aside]
     }
     
     static var installedBrowsers: [BrowserType] {
@@ -116,17 +132,16 @@ class BrowserURLService {
             
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             if let output = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                guard task.terminationStatus == 0 else {
+                    logger.error("❌ AppleScript failed for \(browser.displayName, privacy: .public) with exit status \(task.terminationStatus, privacy: .public)")
+                    throw BrowserURLError.executionFailed
+                }
+
                 if output.isEmpty {
                     logger.error("❌ Empty output from AppleScript for \(browser.displayName, privacy: .public)")
                     throw BrowserURLError.noActiveTab
                 }
-                
-                // Check if output contains error messages
-                if output.lowercased().contains("error") {
-                    logger.error("❌ AppleScript error for \(browser.displayName, privacy: .public): \(output, privacy: .public)")
-                    throw BrowserURLError.executionFailed
-                }
-                
+
                 logger.debug("✅ Successfully retrieved URL from \(browser.displayName, privacy: .public): \(output, privacy: .public)")
                 return output
             } else {

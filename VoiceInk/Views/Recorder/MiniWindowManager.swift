@@ -30,13 +30,13 @@ class MiniWindowManager {
         }
     }
 
-    func prepare() {
-        if panel == nil { initializeWindow() }
+    func prepare(on screen: NSScreen? = nil) {
+        if panel == nil { initializeWindow(on: screen) }
     }
 
-    func show() {
-        prepare()
-        panel?.show()
+    func show(on screen: NSScreen? = nil) {
+        prepare(on: screen)
+        panel?.show(on: screen)
     }
 
     func hide() {
@@ -47,9 +47,9 @@ class MiniWindowManager {
         deinitializeWindow()
     }
 
-    private func initializeWindow() {
+    private func initializeWindow(on screen: NSScreen?) {
         deinitializeWindow()
-        let metrics = MiniRecorderPanel.calculateWindowMetrics()
+        let metrics = MiniRecorderPanel.calculateWindowMetrics(screen: screen)
         let newPanel = MiniRecorderPanel(contentRect: metrics)
         let view = makeView()
         let hostingController = NSHostingController(rootView: view)

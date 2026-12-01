@@ -115,8 +115,8 @@ enum OnboardingPermissionKind: String, CaseIterable, Identifiable {
 
         case .accessibility:
             return OnboardingPermissionDescriptor(
-                title: String(localized: "Accessibility"),
-                subtitle: String(localized: "VoiceInk CE uses Accessibility to type transcriptions directly into any app.")
+                title: ControlPermission.settingsName,
+                subtitle: String(localized: "VoiceInk CE uses full control access for global shortcuts and to type transcriptions into any app.")
             )
 
         case .screenRecording:
@@ -138,6 +138,7 @@ enum OnboardingPermissionStatus: Equatable {
     case needsAccess
     case denied
     case restricted
+    case limited
     case unknown
 
     var isGranted: Bool {
@@ -145,7 +146,7 @@ enum OnboardingPermissionStatus: Equatable {
     }
 
     var requiresSettings: Bool {
-        self == .denied || self == .restricted
+        self == .denied || self == .restricted || self == .limited
     }
 
     var label: String {
@@ -158,6 +159,8 @@ enum OnboardingPermissionStatus: Equatable {
             return String(localized: "Denied")
         case .restricted:
             return String(localized: "Restricted")
+        case .limited:
+            return String(localized: "Full access needed")
         case .unknown:
             return String(localized: "Unknown")
         }
@@ -169,7 +172,7 @@ enum OnboardingPermissionStatus: Equatable {
             return AppTheme.Text.secondary
         case .needsAccess:
             return AppTheme.Text.secondary
-        case .denied, .restricted:
+        case .denied, .restricted, .limited:
             return AppTheme.Status.error
         case .unknown:
             return AppTheme.Text.secondary
