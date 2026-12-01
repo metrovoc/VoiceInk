@@ -417,10 +417,11 @@ struct VoiceInkApp: App {
         guard !didShowAccessibilityReminder else { return }
         didShowAccessibilityReminder = true
 
-        guard !AXIsProcessTrusted() else { return }
+        guard !ControlPermission.isGranted else { return }
 
         NotificationManager.shared.showNotification(
-            title: String(localized: "Accessibility permission is not provided"),
+            title: ControlPermission.statusNote
+                ?? String(localized: "\(ControlPermission.settingsName) permission is not provided"),
             type: .warning,
             duration: 7.0,
             actionButton: (String(localized: "Open Settings"), Self.openAccessibilitySettings)
@@ -428,9 +429,7 @@ struct VoiceInkApp: App {
     }
 
     private static func openAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        ControlPermission.openSettings()
     }
 }
 

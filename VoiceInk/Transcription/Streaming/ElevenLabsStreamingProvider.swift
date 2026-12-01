@@ -22,6 +22,9 @@ final class ElevenLabsStreamingProvider: StreamingTranscriptionProvider, @unchec
     }
 
     func connect(model: any TranscriptionModel, language: String?) async throws {
+        guard let streamingModel = ElevenLabsProvider.ScribeModel(rawValue: model.name)?.streamingName else {
+            throw StreamingTranscriptionError.serverError("This ElevenLabs model does not support realtime transcription.")
+        }
         guard let apiKey = APIKeyManager.shared.getAPIKey(forProvider: "ElevenLabs"), !apiKey.isEmpty else {
             throw StreamingTranscriptionError.missingAPIKey
         }
@@ -31,7 +34,7 @@ final class ElevenLabsStreamingProvider: StreamingTranscriptionProvider, @unchec
         startEventForwarding()
 
         do {
-            try await client.connect(apiKey: apiKey, model: "scribe_v2_realtime", language: language)
+            try await client.connect(apiKey: apiKey, model: streamingModel, language: language)
         } catch {
             // Clean up forwarding task on connection failure
             forwardingTask?.cancel()

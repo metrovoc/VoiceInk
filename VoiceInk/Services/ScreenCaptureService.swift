@@ -240,7 +240,7 @@ class ScreenCaptureService: ObservableObject {
     private nonisolated static func enrichFocusedWindowHint(
         _ hint: RecordingContextWindowHint?
     ) -> RecordingContextWindowHint? {
-        guard let hint, AXIsProcessTrusted() else { return hint }
+        guard let hint, ControlPermission.isGranted else { return hint }
 
         let application = AXUIElementCreateApplication(hint.processID)
         guard let focusedWindow = copyAXElementAttribute(

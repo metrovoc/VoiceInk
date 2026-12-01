@@ -55,6 +55,20 @@ actor WhisperContext {
             promptCString = nil
             params.initial_prompt = nil
         }
+
+        // Do not feed decoded text from one 30-second window into the next. Long
+        // recordings can otherwise get stuck repeating one phrase. Keep only the
+        // explicit prompt in the rolling context and carry it to every window.
+        params.n_max_text_ctx = 0
+        if let prompt, !prompt.isEmpty {
+            var tokens = [whisper_token](repeating: 0, count: 512)
+            let tokenCount = whisper_tokenize(context, prompt, &tokens, Int32(tokens.count))
+            let requiredTokenCount = Int32(abs(Int(tokenCount)))
+            if requiredTokenCount > 0 {
+                params.carry_initial_prompt = true
+                params.n_max_text_ctx = requiredTokenCount + 1
+            }
+        }
         
         params.print_realtime = true
         params.print_progress = false

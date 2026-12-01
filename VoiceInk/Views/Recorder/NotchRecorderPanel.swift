@@ -35,6 +35,7 @@ class NotchRecorderPanel: KeyablePanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
     var onMetricsChanged: ((NotchRecorderMetrics) -> Void)?
+    private var preferredDisplayID: CGDirectDisplayID?
 
     init(contentRect: NSRect) {
         super.init(
@@ -68,8 +69,8 @@ class NotchRecorderPanel: KeyablePanel {
         )
     }
 
-    static func calculateWindowMetrics() -> NotchRecorderMetrics {
-        guard let screen = NSScreen.main else {
+    static func calculateWindowMetrics(screen: NSScreen? = nil) -> NotchRecorderMetrics {
+        guard let screen = screen ?? RecorderScreenResolver.resolve() else {
             return NotchRecorderMetrics(
                 frame: NSRect(x: 0, y: 0, width: 280, height: 24),
                 notchWidth: 280,
@@ -100,8 +101,12 @@ class NotchRecorderPanel: KeyablePanel {
         return NotchRecorderMetrics(frame: frame, notchWidth: notchWidth, notchHeight: notchHeight)
     }
 
-    func show() {
-        let metrics = NotchRecorderPanel.calculateWindowMetrics()
+    func show(on screen: NSScreen? = nil) {
+        if let screen {
+            preferredDisplayID = RecorderScreenResolver.displayID(for: screen)
+        }
+        let resolvedScreen = screen ?? RecorderScreenResolver.resolve(preferredDisplayID: preferredDisplayID)
+        let metrics = NotchRecorderPanel.calculateWindowMetrics(screen: resolvedScreen)
         setFrame(metrics.frame, display: true)
         onMetricsChanged?(metrics)
         orderFrontRegardless()
@@ -110,7 +115,8 @@ class NotchRecorderPanel: KeyablePanel {
     @objc private func handleScreenParametersChange() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self else { return }
-            let metrics = NotchRecorderPanel.calculateWindowMetrics()
+            let screen = RecorderScreenResolver.resolve(preferredDisplayID: self.preferredDisplayID)
+            let metrics = NotchRecorderPanel.calculateWindowMetrics(screen: screen)
             self.setFrame(metrics.frame, display: true)
             self.onMetricsChanged?(metrics)
         }

@@ -147,15 +147,15 @@ enum AIProvider: String, CaseIterable {
                 "mistral-small-latest"
             ]
         case .elevenLabs:
-            return ["scribe_v1", "scribe_v2", "scribe_v2_medical"]
+            return ["scribe_v3", "scribe_v2", "scribe_v2_medical", "scribe_v1"]
         case .deepgram:
             return ["whisper-1"]
         case .soniox:
-            return ["stt-async-v5"]
+            return ["stt-async-v6"]
         case .speechmatics:
             return ["speechmatics-enhanced"]
         case .assemblyAI:
-            return ["universal-3-pro"]
+            return [AssemblyAIProvider.stt37RealtimeModel, "universal-3-6-pro"]
         case .ollama:
             return []
         case .localCLI:

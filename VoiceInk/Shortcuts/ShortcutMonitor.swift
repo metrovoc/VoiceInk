@@ -50,6 +50,11 @@ final class ShortcutMonitor {
     ) -> Bool {
         stop()
 
+        guard ControlPermission.isGranted else {
+            logger.error("Global shortcut monitoring requires full control permission: \(ControlPermission.diagnosticValue, privacy: .public)")
+            return false
+        }
+
         stateLock.lock()
         generation += 1
         for (action, shortcut) in shortcuts {
@@ -255,6 +260,17 @@ final class ShortcutMonitor {
         eventTime: TimeInterval
     ) -> Bool {
         var shouldSuppress = false
+
+        // A short Fn press produces an extra Globe key event on current Apple
+        // keyboards. It is the same physical key, not a chord that should cancel
+        // a modifier-only Fn shortcut.
+        if (kind == .keyDown || kind == .keyUp),
+           keyCode == Shortcut.globeKeyCode,
+           !shortcuts.values.contains(where: {
+               $0.shortcut.kind == .key && $0.shortcut.keyCode == keyCode
+           }) {
+            return false
+        }
 
         if kind == .keyDown {
             handleShortcutInterruptions(keyCode: keyCode, eventTime: eventTime)

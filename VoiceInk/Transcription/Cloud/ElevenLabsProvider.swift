@@ -3,6 +3,20 @@ import SwiftData
 import LLMkit
 
 struct ElevenLabsProvider: CloudProvider {
+    enum ScribeModel: String {
+        case v3 = "scribe_v3"
+        case v2 = "scribe_v2"
+        case medical = "scribe_v2_medical"
+
+        var streamingName: String? {
+            switch self {
+            case .v3: return "scribe_v3_live"
+            case .v2: return "scribe_v2_realtime"
+            case .medical: return nil
+            }
+        }
+    }
+
     let modelProvider: ModelProvider = .elevenLabs
     let providerKey: String = "ElevenLabs"
     let languageCodes: [String]? = [
@@ -20,6 +34,17 @@ struct ElevenLabsProvider: CloudProvider {
 
     var models: [CloudModel] {[
         CloudModel(
+            name: ScribeModel.v3.rawValue,
+            displayName: "Scribe V3",
+            description: "ElevenLabs' latest model for recorded audio and realtime dictation",
+            provider: .elevenLabs,
+            speed: 0.99,
+            accuracy: 0.99,
+            isMultilingual: true,
+            supportsStreaming: true,
+            supportedLanguages: LanguageDictionary.forProvider(isMultilingual: true, provider: .elevenLabs)
+        ),
+        CloudModel(
             name: "scribe_v1",
             displayName: "Scribe v1",
             description: "ElevenLabs' Scribe model for fast & accurate transcription",
@@ -30,7 +55,7 @@ struct ElevenLabsProvider: CloudProvider {
             supportedLanguages: LanguageDictionary.forProvider(isMultilingual: true, provider: .elevenLabs)
         ),
         CloudModel(
-            name: "scribe_v2",
+            name: ScribeModel.v2.rawValue,
             displayName: "Scribe V2",
             description: "ElevenLabs' Scribe V2 model for the most accurate transcription",
             provider: .elevenLabs,
@@ -41,7 +66,7 @@ struct ElevenLabsProvider: CloudProvider {
             supportedLanguages: LanguageDictionary.forProvider(isMultilingual: true, provider: .elevenLabs)
         ),
         CloudModel(
-            name: "scribe_v2_medical",
+            name: ScribeModel.medical.rawValue,
             displayName: "Scribe V2 Medical",
             description: "Clinical transcription optimized for medical terminology in more than 90 languages.",
             provider: .elevenLabs,

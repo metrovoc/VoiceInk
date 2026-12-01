@@ -10,6 +10,7 @@ class CursorPaster {
         case commandPosted
         case commandNotPosted
         case commandPartiallyPosted
+        case commandNotReceived
 
         var didPostPasteCommand: Bool {
             self == .commandPosted
@@ -55,6 +56,18 @@ class CursorPaster {
         _ text: String,
         autoSendKey: AutoSendKey
     ) async -> PasteResult {
+        guard ControlPermission.isGranted else {
+            logger.error("Paste skipped because full control permission is unavailable: \(ControlPermission.diagnosticValue, privacy: .public)")
+            NotificationManager.shared.showNotification(
+                title: ControlPermission.statusNote
+                    ?? String(localized: "Allow VoiceInk CE in \(ControlPermission.settingsName) to paste text."),
+                type: .error,
+                duration: 7,
+                actionButton: (String(localized: "Open Settings"), ControlPermission.openSettings)
+            )
+            return .commandNotPosted
+        }
+
         let method = PasteMethod.current()
         let pasteboard = method.usesClipboard ? NSPasteboard.general : nil
         let shouldRestoreClipboard = pasteboard != nil
@@ -63,26 +76,46 @@ class CursorPaster {
             ? pasteboard.map { PasteboardSnapshot(pasteboard: $0) }
             : nil
         let sessionID = UUID().uuidString
+        let readWatcher: PasteReadWatcher?
 
-        if pasteboard != nil {
-            guard ClipboardManager.setClipboard(
-                text,
+        if let pasteboard {
+            let watcher = PasteReadWatcher(text: text)
+            guard watcher.write(
+                to: pasteboard,
                 transient: shouldRestoreClipboard,
                 sessionID: shouldRestoreClipboard ? sessionID : nil
             ) else {
                 logger.error("Failed to prepare clipboard for paste")
                 return .commandNotPosted
             }
+            readWatcher = watcher
+        } else {
+            readWatcher = nil
         }
 
         await wait(prePasteDelay)
 
-        let pasteResult = await postPasteCommand(
+        let targetProcessID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        readWatcher?.commandWillPost()
+        var pasteResult = await postPasteCommand(
             text: text,
             method: method,
             autoSendKey: autoSendKey
         )
-        if let pasteboard, let savedContents {
+        if pasteResult.didPostPasteCommand, let readWatcher {
+            let verdict = await readWatcher.waitForVerdict(processID: targetProcessID)
+            if verdict == .notReceived || verdict == .targetUnresponsive {
+                pasteResult = .commandNotReceived
+                let copied = ClipboardManager.copyToClipboard(text)
+                logger.error("Paste command was not received; preserved text on clipboard copied=\(copied, privacy: .public) verdict=\(verdict.rawValue, privacy: .public)")
+                NotificationManager.shared.showNotification(
+                    title: String(localized: "Paste failed. Text copied to the clipboard."),
+                    type: .warning,
+                    duration: 5
+                )
+            }
+        }
+        if pasteResult.didPostPasteCommand, let pasteboard, let savedContents {
             scheduleClipboardRestore(
                 savedContents,
                 expectedText: text,
@@ -222,11 +255,6 @@ class CursorPaster {
     // Posts Cmd+V via CGEvent without modifying the active input source.
     @MainActor
     private static func pasteFromClipboard() async -> PasteResult {
-        guard AXIsProcessTrusted() else {
-            logger.error("Accessibility permission is required to paste with simulated key events")
-            return .commandNotPosted
-        }
-
         let source = CGEventSource(stateID: .privateState)
 
         guard let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: 0x37, keyDown: true),
@@ -263,7 +291,7 @@ class CursorPaster {
 
     static func performAutoSend(_ key: AutoSendKey) {
         guard key.isEnabled else { return }
-        guard AXIsProcessTrusted() else { return }
+        guard ControlPermission.isGranted else { return }
 
         let source = CGEventSource(stateID: .privateState)
         let enterDown = CGEvent(keyboardEventSource: source, virtualKey: 0x24, keyDown: true)
