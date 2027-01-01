@@ -10,6 +10,27 @@ final class ShortcutMonitor {
         case flagsChanged
     }
 
+    struct TimeoutHistory {
+        private var recent: [TimeInterval] = []
+        private var retryDelay: TimeInterval = 15
+        private var retryAt: TimeInterval?
+
+        mutating func record(at now: TimeInterval) -> TimeInterval? {
+            if let retryAt {
+                guard now >= retryAt else { return nil }
+                if now - retryAt > 60 { retryDelay = 15 }
+                self.retryAt = nil
+            }
+            recent.removeAll { now - $0 > 60 }
+            recent.append(now)
+            guard recent.count >= 3 else { return nil }
+            recent.removeAll()
+            retryAt = now + retryDelay
+            defer { retryDelay = min(120, retryDelay * 2) }
+            return retryDelay
+        }
+    }
+
     private struct ShortcutState {
         var shortcut: Shortcut
         var isDown = false
@@ -24,6 +45,8 @@ final class ShortcutMonitor {
     private var onEventTapKeyDown: ((ShortcutAction, TimeInterval) -> Void)?
     private var onEventTapKeyUp: ((ShortcutAction, TimeInterval, TimeInterval?) -> Void)?
     private var onShortcutInterrupted: ((ShortcutAction, TimeInterval) -> Void)?
+    private var timeouts = TimeoutHistory()
+    private var passiveTap: CFMachPort?
     private var eventTap: CFMachPort?
     private var eventTapRunLoopSource: CFRunLoopSource?
     private var eventTapRunLoop: CFRunLoop?
@@ -87,6 +110,11 @@ final class ShortcutMonitor {
         onEventTapKeyDown = nil
         onEventTapKeyUp = nil
         onShortcutInterrupted = nil
+        if let passiveTap {
+            CFMachPortInvalidate(passiveTap)
+            self.passiveTap = nil
+        }
+        timeouts = TimeoutHistory()
         stateLock.unlock()
 
         let runLoopToStop = eventTapRunLoop
@@ -99,44 +127,87 @@ final class ShortcutMonitor {
             CFRunLoopStop(runLoopToStop)
         }
 
-        if let eventTapRunLoopSource {
-            self.eventTapRunLoopSource = nil
-        }
-
+        eventTapRunLoopSource = nil
         eventTapRunLoop = nil
         eventTapThread = nil
     }
 
-    private func installEventTap() -> Bool {
-        let callback: CGEventTapCallBack = { _, type, event, userInfo in
-            guard let userInfo else {
-                return Unmanaged.passUnretained(event)
-            }
-
-            let monitor = Unmanaged<ShortcutMonitor>.fromOpaque(userInfo).takeUnretainedValue()
-
-            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                let reason = type == .tapDisabledByTimeout ? "timeout" : "userInput"
-                monitor.logger.warning("Global shortcut event tap disabled reason=\(reason, privacy: .public); resetting shortcut state")
-                monitor.resetPressedShortcutsAfterTapInterruption()
-                if let eventTap = monitor.eventTap {
-                    CGEvent.tapEnable(tap: eventTap, enable: true)
-                }
-                return Unmanaged.passUnretained(event)
-            }
-
-            let shouldSuppress = monitor.handleCGEvent(type: type, event: event)
-            return shouldSuppress ? nil : Unmanaged.passUnretained(event)
+    private static let tapCallback: CGEventTapCallBack = { _, type, event, userInfo in
+        guard let userInfo else {
+            return Unmanaged.passUnretained(event)
         }
 
-        guard let eventTap = CGEvent.tapCreate(
+        let monitor = Unmanaged<ShortcutMonitor>.fromOpaque(userInfo).takeUnretainedValue()
+
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            let reason = type == .tapDisabledByTimeout ? "timeout" : "userInput"
+            monitor.logger.warning("Global shortcut event tap disabled reason=\(reason, privacy: .public); resetting shortcut state")
+            monitor.resetPressedShortcutsAfterTapInterruption()
+            monitor.recoverEventTap(after: type)
+            return Unmanaged.passUnretained(event)
+        }
+
+        let shouldSuppress = monitor.handleCGEvent(type: type, event: event)
+        return shouldSuppress ? nil : Unmanaged.passUnretained(event)
+    }
+
+    private func createTap(options: CGEventTapOptions) -> CFMachPort? {
+        CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .defaultTap,
+            options: options,
             eventsOfInterest: Self.eventMask,
-            callback: callback,
+            callback: Self.tapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        )
+    }
+
+    // A passive tap can still observe the recording key, but macOS does
+    // not have to wait for this process to deliver input to the next app.
+    private func recoverEventTap(after reason: CGEventType) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard !shortcuts.isEmpty, let eventTap else { return }
+        if let passiveTap {
+            CGEvent.tapEnable(tap: passiveTap, enable: true)
+            return
+        }
+
+        guard reason == .tapDisabledByTimeout,
+              let delay = timeouts.record(at: ProcessInfo.processInfo.systemUptime),
+              let observer = createTap(options: .listenOnly) else {
+            CGEvent.tapEnable(tap: eventTap, enable: true)
+            return
+        }
+        guard let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, observer, 0) else {
+            CFMachPortInvalidate(observer)
+            CGEvent.tapEnable(tap: eventTap, enable: true)
+            return
+        }
+
+        logger.warning("Repeated shortcut timeouts. Listening passively for \(delay, privacy: .public) seconds")
+        CGEvent.tapEnable(tap: eventTap, enable: false)
+        passiveTap = observer
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+        CGEvent.tapEnable(tap: observer, enable: true)
+
+        let currentGeneration = generation
+        Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            self?.resumeSuppression(for: currentGeneration)
+        }
+    }
+
+    private func resumeSuppression(for expectedGeneration: Int) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard generation == expectedGeneration, let passiveTap, let eventTap else { return }
+        CFMachPortInvalidate(passiveTap)
+        self.passiveTap = nil
+        CGEvent.tapEnable(tap: eventTap, enable: true)
+    }
+
+    private func installEventTap() -> Bool {
+        guard let eventTap = createTap(options: .defaultTap) else {
             logger.error("Failed to install global shortcut event tap")
             return false
         }

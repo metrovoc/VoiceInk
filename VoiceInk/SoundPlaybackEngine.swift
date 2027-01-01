@@ -3,6 +3,12 @@ import Foundation
 import os
 
 final class SoundPlaybackEngine: @unchecked Sendable {
+    static let volumeKey = "RecordingSoundVolume"
+
+    static func playbackVolume(base: Float, gain: Float) -> Float {
+        base * min(1, max(0, gain))
+    }
+
     static let customSoundVolume: Float = 1.0
 
     private enum Sound {
@@ -30,9 +36,9 @@ final class SoundPlaybackEngine: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
 
-            self.startSound = self.makePlayer(from: defaultStartURL, volume: 0.4)
-            self.stopSound = self.makePlayer(from: defaultStopURL, volume: 0.4)
-            self.escSound = self.makePlayer(from: defaultEscURL, volume: 0.3)
+            self.startSound = self.makePlayer(from: defaultStartURL)
+            self.stopSound = self.makePlayer(from: defaultStopURL)
+            self.escSound = self.makePlayer(from: defaultEscURL)
             self.reloadCustomSoundsOnQueue(startURL: customStartURL, stopURL: customStopURL)
         }
     }
@@ -63,8 +69,8 @@ final class SoundPlaybackEngine: @unchecked Sendable {
             customStopSound?.stop()
         }
 
-        customStartSound = makePlayer(from: startURL, volume: Self.customSoundVolume)
-        customStopSound = makePlayer(from: stopURL, volume: Self.customSoundVolume)
+        customStartSound = makePlayer(from: startURL)
+        customStopSound = makePlayer(from: stopURL)
     }
 
     private func play(_ sound: Sound) {
@@ -72,25 +78,30 @@ final class SoundPlaybackEngine: @unchecked Sendable {
             guard let self else { return }
 
             let player: AVAudioPlayer?
+            let base: Float
             switch sound {
             case .start:
                 player = self.customStartSound ?? self.startSound
+                base = self.customStartSound == nil ? 0.4 : Self.customSoundVolume
             case .stop:
                 player = self.customStopSound ?? self.stopSound
+                base = self.customStopSound == nil ? 0.4 : Self.customSoundVolume
             case .esc:
                 player = self.escSound
+                base = 0.3
             }
 
+            let gain = UserDefaults.standard.object(forKey: Self.volumeKey) as? NSNumber
+            player?.volume = Self.playbackVolume(base: base, gain: gain?.floatValue ?? 1)
             player?.play()
         }
     }
 
-    private func makePlayer(from url: URL?, volume: Float) -> AVAudioPlayer? {
+    private func makePlayer(from url: URL?) -> AVAudioPlayer? {
         guard let url else { return nil }
 
         do {
             let player = try AVAudioPlayer(contentsOf: url)
-            player.volume = volume
             player.prepareToPlay()
             return player
         } catch {

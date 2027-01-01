@@ -22,6 +22,7 @@ final class FluidAudioNemotronStreamingProvider: StreamingTranscriptionProvider,
 
     func connect(model: any TranscriptionModel, language: String?) async throws {
         let cacheDirectory = FluidAudioModelManager.nemotronCacheDirectory(for: model.name)
+        try FluidAudioModelManager.validateNemotronCache(in: cacheDirectory)
         let manager = StreamingNemotronMultilingualAsrManager()
         let continuation = eventsContinuation
 

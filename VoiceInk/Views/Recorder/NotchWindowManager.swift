@@ -59,6 +59,7 @@ class NotchWindowManager {
         }
         let view = makeView(newMetricsModel)
         let hostingController = NotchRecorderHostingController(rootView: view)
+        hostingController.sizingOptions = []
         newPanel.contentView = hostingController.view
         metricsModel = newMetricsModel
         panel = newPanel

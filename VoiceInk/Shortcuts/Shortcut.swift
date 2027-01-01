@@ -120,7 +120,8 @@ struct Shortcut: Codable, Equatable {
         case .modifierOnly:
             return true
         case .key:
-            return keyCode != eventKeyCode
+            // A bare F-key cannot become a modifier chord as the user starts typing.
+            return keyCode != eventKeyCode && !(Self.isFunctionKeyCode(keyCode) && modifierFlags.isEmpty)
         }
     }
 

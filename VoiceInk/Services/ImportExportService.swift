@@ -11,13 +11,13 @@ private final class BackupOptions: NSObject {
     private let individualButton: NSButton
     private let categoryButtons: [BackupCategory: NSButton]
 
-    override init() {
+    init(available: Set<BackupCategory>) {
         self.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 188))
         self.allButton = NSButton(radioButtonWithTitle: "All", target: nil, action: nil)
         self.individualButton = NSButton(radioButtonWithTitle: "Individual categories", target: nil, action: nil)
 
         var buttons: [BackupCategory: NSButton] = [:]
-        for category in BackupCategory.allCases {
+        for category in BackupCategory.allCases where available.contains(category) {
             let button = NSButton(checkboxWithTitle: category.title, target: nil, action: nil)
             button.state = .on
             button.isEnabled = false
@@ -46,7 +46,7 @@ private final class BackupOptions: NSObject {
         categoryStack.spacing = 6
         categoryStack.translatesAutoresizingMaskIntoConstraints = false
 
-        for category in BackupCategory.allCases {
+        for category in BackupCategory.allCases where available.contains(category) {
             guard let button = categoryButtons[category] else { continue }
             button.target = self
             button.action = #selector(categoryChanged(_:))
@@ -72,7 +72,7 @@ private final class BackupOptions: NSObject {
 
     var selectedCategories: Set<BackupCategory> {
         if allButton.state == .on {
-            return Set(BackupCategory.allCases)
+            return Set(categoryButtons.keys)
         }
 
         return Set(categoryButtons.compactMap { category, button in
@@ -188,7 +188,8 @@ class ImportExportService {
             lowercaseTranscription: UserDefaults.standard.bool(forKey: keyLowercaseTranscription),
             isExperimentalFeaturesEnabled: UserDefaults.standard.bool(forKey: "isExperimentalFeaturesEnabled"),
             restoreClipboardAfterPaste: UserDefaults.standard.bool(forKey: "restoreClipboardAfterPaste"),
-            clipboardRestoreDelay: UserDefaults.standard.double(forKey: "clipboardRestoreDelay")
+            clipboardRestoreDelay: UserDefaults.standard.double(forKey: "clipboardRestoreDelay"),
+            recordingSoundVolume: UserDefaults.standard.object(forKey: SoundPlaybackEngine.volumeKey) as? Double ?? 1
         )
 
         let exportedSettings = BackupFile(
@@ -260,11 +261,16 @@ class ImportExportService {
             let decoder = JSONDecoder()
             let backup = try decoder.decode(BackupFile.self, from: jsonData)
 
+            guard !backup.availableCategories.isEmpty else {
+                showAlert(title: String(localized: "Import Error"), message: String(localized: "This file contains no VoiceInk CE settings to import."))
+                return
+            }
+
             if backup.version != currentSettingsVersion {
                 showAlert(title: String(localized: "Version Mismatch"), message: String(format: String(localized: "The imported settings file (version %@) is from a different version than your application (version %@). Proceeding with import, but be aware of potential incompatibilities."), backup.version, currentSettingsVersion))
             }
 
-            guard let selectedCategories = presentImportSelectionDialog() else {
+            guard let selectedCategories = presentImportSelectionDialog(available: backup.availableCategories) else {
                 showAlert(title: String(localized: "Import Canceled"), message: String(localized: "No settings were imported."))
                 return
             }
@@ -296,8 +302,8 @@ class ImportExportService {
         }
     }
 
-    private func presentImportSelectionDialog() -> Set<BackupCategory>? {
-        let accessory = BackupOptions()
+    private func presentImportSelectionDialog(available: Set<BackupCategory>) -> Set<BackupCategory>? {
+        let accessory = BackupOptions(available: available)
         let alert = NSAlert()
         alert.messageText = String(localized: "Import Settings")
         alert.informativeText = String(localized: "Choose what to import from this backup.")

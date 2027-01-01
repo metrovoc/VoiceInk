@@ -16,6 +16,10 @@ struct SpeechmaticsProvider: CloudProvider {
     ]
     let includesAutoDetect: Bool = true
 
+    static func requestTerms(_ terms: [String]) -> [String] {
+        Array(terms.prefix(1_000))
+    }
+
     var models: [CloudModel] {[
         CloudModel(
             name: "speechmatics-enhanced",
@@ -36,12 +40,12 @@ struct SpeechmaticsProvider: CloudProvider {
             fileName: fileName,
             apiKey: apiKey,
             language: language,
-            customVocabulary: customVocabulary
+            customVocabulary: Self.requestTerms(customVocabulary)
         )
     }
 
     func makeStreamingProvider(customVocabulary: [String]) -> (any StreamingTranscriptionProvider)? {
-        SpeechmaticsStreamingProvider(customVocabulary: customVocabulary)
+        SpeechmaticsStreamingProvider(customVocabulary: Self.requestTerms(customVocabulary))
     }
 
     func verifyAPIKey(_ key: String) async -> (isValid: Bool, errorMessage: String?) {

@@ -104,23 +104,7 @@ actor CloudTranscriptionService: TranscriptionService {
     }
 
     private func getCustomDictionaryTerms() -> [String] {
-        let modelContext = ModelContext(modelContainer)
-        let descriptor = FetchDescriptor<VocabularyWord>()
-        guard let vocabularyWords = try? modelContext.fetch(descriptor) else {
-            return []
-        }
-        var seen = Set<String>()
-        var unique: [String] = []
-        for word in vocabularyWords.sorted(by: { $0.word < $1.word }) {
-            let trimmed = word.word.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            let key = trimmed.lowercased()
-            if !seen.contains(key) {
-                seen.insert(key)
-                unique.append(trimmed)
-            }
-        }
-        return unique
+        StreamingVocabularySnapshot.fetch(in: ModelContext(modelContainer)).terms
     }
 
     private func mapLLMKitError(_ error: LLMKitError) -> CloudTranscriptionError {

@@ -16,6 +16,17 @@ struct SonioxProvider: CloudProvider {
     ]
     let includesAutoDetect: Bool = true
 
+    static func requestTerms(_ terms: [String]) -> [String] {
+        // Leave room for the surrounding context and JSON separators.
+        var used = 0
+        return terms.filter { term in
+            let length = term.utf8.count + 3
+            guard used + length <= 8_000 else { return false }
+            used += length
+            return true
+        }
+    }
+
     var models: [CloudModel] {[
         CloudModel(
             name: "stt-async-v6",
@@ -37,12 +48,12 @@ struct SonioxProvider: CloudProvider {
             apiKey: apiKey,
             model: model,
             language: language,
-            customVocabulary: customVocabulary
+            customVocabulary: Self.requestTerms(customVocabulary)
         )
     }
 
     func makeStreamingProvider(customVocabulary: [String]) -> (any StreamingTranscriptionProvider)? {
-        SonioxStreamingProvider(customVocabulary: customVocabulary)
+        SonioxStreamingProvider(customVocabulary: Self.requestTerms(customVocabulary))
     }
 
     func verifyAPIKey(_ key: String) async -> (isValid: Bool, errorMessage: String?) {

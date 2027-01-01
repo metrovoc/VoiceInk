@@ -241,18 +241,16 @@ class TranscriptionPipeline {
         } catch {
             let errorDescription = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
 
-            if let nativeAppleError = error as? NativeAppleTranscriptionService.ServiceError,
-               nativeAppleError.shouldShowNotification {
-                await MainActor.run {
-                    NotificationManager.shared.showNotification(
-                        title: errorDescription,
-                        type: .error,
-                        duration: 5.0
-                    )
-                }
+            if shouldCancel() || error is CancellationError {
+                await finishCanceledTranscription()
+                return
             }
 
             transcription.text = String(format: String(localized: "Transcription Failed: %@"), errorDescription)
+            // Keep raw provider responses in history, out of floating panels.
+            let title = error is NativeAppleTranscriptionService.ServiceError
+                ? errorDescription : String(localized: "Transcription failed. See History for details.")
+            NotificationManager.shared.showNotification(title: title, type: .error, duration: 5)
             transcription.transcriptionStatus = TranscriptionStatus.failed.rawValue
         }
 
