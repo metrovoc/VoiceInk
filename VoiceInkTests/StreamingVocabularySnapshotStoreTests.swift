@@ -95,6 +95,19 @@ private final class VocabularyTestStreamingProvider:
 
 @Suite(.serialized)
 struct StreamingVocabularySnapshotStoreTests {
+    @MainActor
+    @Test func newestTermsWinWhenProvidersLimitVocabulary() throws {
+        let container = try makeVocabularyContainer()
+        let context = container.mainContext
+        let now = Date()
+        context.insert(VocabularyWord(word: "before", dateAdded: now.addingTimeInterval(-2)))
+        context.insert(VocabularyWord(word: "voiceink", dateAdded: now.addingTimeInterval(-1)))
+        context.insert(VocabularyWord(word: " VoiceInk ", dateAdded: now))
+        try context.save()
+
+        #expect(StreamingVocabularySnapshot.fetch(in: context).terms == ["VoiceInk", "before"])
+    }
+
     @Test func cacheMissAndHitCompleteWhileMainActorIsBlocked() async throws {
         let container = try makeVocabularyContainer()
         let probe = VocabularyLoaderProbe(terms: ["VoiceInk"])

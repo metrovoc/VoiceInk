@@ -53,6 +53,7 @@ class MiniWindowManager {
         let newPanel = MiniRecorderPanel(contentRect: metrics)
         let view = makeView()
         let hostingController = NSHostingController(rootView: view)
+        hostingController.sizingOptions = []
         newPanel.contentView = hostingController.view
         panel = newPanel
         windowController = NSWindowController(window: newPanel)

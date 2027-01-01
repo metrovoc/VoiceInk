@@ -21,6 +21,7 @@ final class FluidAudioUnifiedStreamingProvider: StreamingTranscriptionProvider, 
     }
 
     func connect(model: any TranscriptionModel, language: String?) async throws {
+        try FluidAudioModelManager.validateUnifiedCache()
         let manager = StreamingUnifiedAsrManager(
             encoderPrecision: FluidAudioModelManager.parakeetUnifiedPrecision
         )

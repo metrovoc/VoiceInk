@@ -8363,6 +8363,16 @@
         }
       }
     },
+    "Sound Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lautstärke der Aufnahmetöne"
+          }
+        }
+      }
+    },
     "Start Sound": {
       "localizations": {
         "de": {
@@ -8644,6 +8654,16 @@
         }
       }
     },
+    "Text copied to the clipboard. Allow VoiceInk CE in %@ to paste automatically.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text in die Zwischenablage kopiert. Erlaube VoiceInk CE unter „%@“ das automatische Einfügen."
+          }
+        }
+      }
+    },
     "Thank you for using VoiceInk CE": {
       "localizations": {
         "de": {
@@ -8894,6 +8914,16 @@
         }
       }
     },
+    "This file contains no VoiceInk CE settings to import.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält keine importierbaren VoiceInk CE-Einstellungen."
+          }
+        }
+      }
+    },
     "This filler word already exists.": {
       "extractionState": "manual",
       "localizations": {
@@ -9135,6 +9165,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkriptions-Bereinigung"
+          }
+        }
+      }
+    },
+    "Transcription failed. See History for details.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkription fehlgeschlagen. Details findest du im Verlauf."
           }
         }
       }

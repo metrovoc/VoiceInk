@@ -108,6 +108,7 @@ actor FluidAudioTranscriptionService: TranscriptionService {
 
         await cleanupLoadedManagers()
 
+        try FluidAudioModelManager.validateUnifiedCache()
         let manager = UnifiedAsrManager(encoderPrecision: FluidAudioModelManager.parakeetUnifiedPrecision)
         try await manager.loadModels()
         self.unifiedAsrManager = manager
@@ -121,7 +122,9 @@ actor FluidAudioTranscriptionService: TranscriptionService {
         await cleanupLoadedManagers()
 
         let manager = StreamingNemotronMultilingualAsrManager()
-        try await manager.loadModels(from: FluidAudioModelManager.nemotronCacheDirectory(for: modelName))
+        let directory = FluidAudioModelManager.nemotronCacheDirectory(for: modelName)
+        try FluidAudioModelManager.validateNemotronCache(in: directory)
+        try await manager.loadModels(from: directory)
         self.nemotronAsrManager = manager
         self.activeNemotronModelName = modelName
     }

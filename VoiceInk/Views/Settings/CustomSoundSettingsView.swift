@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct CustomSoundSettingsView: View {
     @StateObject private var customSoundManager = CustomSoundManager.shared
+    @AppStorage(SoundPlaybackEngine.volumeKey) private var volume = 1.0
     @State private var showingAlert = false
     @State private var alertTitle = ""
     @State private var alertMessage = ""
@@ -21,6 +22,14 @@ struct CustomSoundSettingsView: View {
 
             LabeledContent("Stop Sound") {
                 soundControls(for: .stop)
+            }
+
+            LabeledContent("Sound Volume") {
+                Slider(value: $volume, in: 0...1, step: 0.05)
+                    .frame(width: 150)
+                Text(volume.formatted(.percent.precision(.fractionLength(0))))
+                    .monospacedDigit()
+                    .frame(width: 48, alignment: .trailing)
             }
         }
         .alert(alertTitle, isPresented: $showingAlert) {

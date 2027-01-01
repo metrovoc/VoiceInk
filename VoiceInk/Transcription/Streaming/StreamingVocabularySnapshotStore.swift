@@ -20,6 +20,15 @@ struct StreamingVocabularySnapshot: Equatable, Sendable {
         self.terms = normalizedTerms
     }
 
+    static func fetch(in context: ModelContext) -> Self {
+        let words = (try? context.fetch(FetchDescriptor<VocabularyWord>())) ?? []
+        let ordered = words.sorted { lhs, rhs in
+            if lhs.dateAdded == rhs.dateAdded { return lhs.word < rhs.word }
+            return lhs.dateAdded > rhs.dateAdded
+        }
+        return Self(terms: ordered.map(\.word))
+    }
+
     func terms(limit: Int?) -> [String] {
         guard let limit else { return terms }
         return Array(terms.prefix(max(0, limit)))
@@ -249,13 +258,7 @@ final class StreamingVocabularySnapshotStore: @unchecked Sendable {
 
         let context = ModelContext(reference.container)
         context.autosaveEnabled = false
-        // Sort immutable strings after the fetch. SwiftData's generated
-        // SortDescriptor key-path currently carries a false non-Sendable
-        // diagnostic under complete strict-concurrency checking.
-        let descriptor = FetchDescriptor<VocabularyWord>()
-        let terms = ((try? context.fetch(descriptor).map(\.word)) ?? [])
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        return StreamingVocabularySnapshot(terms: terms)
+        return StreamingVocabularySnapshot.fetch(in: context)
     }
 
     private func withLock<T>(_ operation: () throws -> T) rethrows -> T {

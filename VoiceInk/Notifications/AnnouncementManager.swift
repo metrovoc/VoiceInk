@@ -29,6 +29,7 @@ final class AnnouncementManager {
         )
 
         let hosting = NSHostingController(rootView: view)
+        hosting.sizingOptions = []
         hosting.view.layoutSubtreeIfNeeded()
         let size = hosting.view.fittingSize
 

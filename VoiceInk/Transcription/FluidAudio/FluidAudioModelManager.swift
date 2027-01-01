@@ -144,10 +144,7 @@ class FluidAudioModelManager: ObservableObject {
         case .nemotron(let variant):
             return Self.nemotronRequiredFilesExist(in: Self.nemotronCacheDirectory(for: variant))
         case .parakeetUnified:
-            let directory = cacheDirectory(for: modelName)
-            return Self.parakeetUnifiedRequiredFiles.allSatisfy {
-                Self.modelFileIsReady(at: directory.appendingPathComponent($0))
-            }
+            return (try? Self.validateUnifiedCache()) != nil
         case .parakeet(let version):
             return AsrModels.modelsExist(at: cacheDirectory(for: version), version: version)
         }
@@ -203,33 +200,33 @@ class FluidAudioModelManager: ObservableObject {
                         forwarding: progressHandler
                     )
                 )
-                let realtimeOptimization = Task.detached(priority: .utility) {
-                    try await Self.optimizeParakeetUnifiedRealtimeModel()
-                }
-
-                do {
-                    try await DownloadUtils.downloadRepo(
-                        .parakeetUnified,
-                        to: Self.fluidAudioModelsRootDirectory(),
-                        variant: Self.parakeetUnifiedOfflineVariant,
-                        progressHandler: Self.stagedDownloadOnlyProgressHandler(
-                            from: 0.5,
-                            to: 1.0,
-                            forwarding: progressHandler
-                        )
+                try await DownloadUtils.downloadRepo(
+                    .parakeetUnified,
+                    to: Self.fluidAudioModelsRootDirectory(),
+                    variant: Self.parakeetUnifiedOfflineVariant,
+                    progressHandler: Self.stagedDownloadOnlyProgressHandler(
+                        from: 0.5,
+                        to: 1.0,
+                        forwarding: progressHandler
                     )
-                    downloadStatuses[modelName] = FluidAudioDownloadStatus(
-                        fractionCompleted: 1.0,
-                        message: String(localized: "Optimizing model for your device"),
-                        isIndeterminate: true
-                    )
-                    try await Self.optimizeParakeetUnifiedBatchModel()
-                    try await realtimeOptimization.value
-                } catch {
-                    realtimeOptimization.cancel()
-                    throw error
-                }
+                )
+                downloadStatuses[modelName] = FluidAudioDownloadStatus(
+                    fractionCompleted: 1.0,
+                    message: String(localized: "Optimizing model for your device"),
+                    isIndeterminate: true
+                )
+                try Self.validateUnifiedCache()
+                async let realtime: Void = Self.optimizeParakeetUnifiedRealtimeModel()
+                try await Self.optimizeParakeetUnifiedBatchModel()
+                try await realtime
             case .nemotron(let variant):
+                // FluidAudio treats metadata alone as a cache hit. Invalidate the
+                // marker on retry so it can fetch the missing artifacts.
+                let marker = Self.nemotronCacheDirectory(for: variant)
+                    .appendingPathComponent(ModelNames.NemotronMultilingualStreaming.metadata)
+                if (try? marker.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    try FileManager.default.removeItem(at: marker)
+                }
                 let modelDirectory = try await StreamingNemotronMultilingualAsrManager.downloadVariant(
                     languageCode: variant.downloadLanguageCode,
                     chunkMs: Self.nemotronChunkMs,
@@ -240,6 +237,7 @@ class FluidAudioModelManager: ObservableObject {
                     message: String(localized: "Optimizing model for your device"),
                     isIndeterminate: true
                 )
+                try Self.validateNemotronCache(in: modelDirectory)
                 let manager = StreamingNemotronMultilingualAsrManager()
                 do {
                     try await manager.loadModels(from: modelDirectory)
@@ -344,47 +342,60 @@ class FluidAudioModelManager: ObservableObject {
             ModelNames.NemotronMultilingualStreaming.encoderFile,
         ]
 
-        let requiredFilesExist = requiredFiles.allSatisfy {
-            modelFileIsReady(at: directory.appendingPathComponent($0))
-        }
-        guard requiredFilesExist else { return false }
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        else { return false }
 
-        let hasFusedDecoder = [
+        // FluidAudio also loads any optional decoder bundles it discovers.
+        let bundles = entries.filter { $0.pathExtension == "mlmodelc" }
+        guard bundles.allSatisfy({ modelFileIsReady(at: $0) }) else { return false }
+        let names = Set(bundles.map(\.lastPathComponent))
+        for file in requiredFiles where !names.contains(file) {
+            guard modelFileIsReady(at: directory.appendingPathComponent(file)) else { return false }
+        }
+
+        let fused: Set<String> = [
             "decoder_joint_argmax.mlmodelc",
             "decoder_joint_noencproj.mlmodelc",
-            "decoder_joint.mlmodelc",
-        ].contains { modelFileIsReady(at: directory.appendingPathComponent($0)) }
-        let hasBareDecoderAndJoint =
-            modelFileIsReady(
-                at: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.decoderFile)
-            )
-            && modelFileIsReady(
-                at: directory.appendingPathComponent(ModelNames.NemotronMultilingualStreaming.jointFile)
-            )
+            "decoder_joint.mlmodelc"
+        ]
+        return !names.isDisjoint(with: fused) || names.isSuperset(of: [
+            ModelNames.NemotronMultilingualStreaming.decoderFile,
+            ModelNames.NemotronMultilingualStreaming.jointFile
+        ])
+    }
 
-        return hasFusedDecoder || hasBareDecoderAndJoint
+    nonisolated static func validateNemotronCache(in directory: URL) throws {
+        guard nemotronRequiredFilesExist(in: directory) else {
+            throw VoiceInkEngineError.modelLoadFailed
+        }
+    }
+
+    nonisolated static func validateUnifiedCache() throws {
+        let root = parakeetUnifiedCacheDirectory()
+        for name in parakeetUnifiedRequiredFiles where !modelFileIsReady(at: root.appendingPathComponent(name)) {
+            throw VoiceInkEngineError.modelLoadFailed
+        }
     }
 
     nonisolated static func modelFileIsReady(at url: URL) -> Bool {
-        let fileManager = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            return false
-        }
-        guard url.pathExtension == "mlmodelc" else { return true }
-        guard isDirectory.boolValue,
-              fileManager.fileExists(atPath: url.appendingPathComponent("coremldata.bin").path),
-              let enumerator = fileManager.enumerator(
-                at: url,
-                includingPropertiesForKeys: nil
-              ) else {
-            return false
-        }
+        guard url.pathExtension == "mlmodelc" else { return hasContents(url) }
 
-        for case let fileURL as URL in enumerator where fileURL.pathExtension == "partial" {
+        let components = ["coremldata.bin", "model.mil", "weights/weight.bin"]
+        guard components.allSatisfy({ hasContents(url.appendingPathComponent($0)) }),
+              let entries = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
+        else { return false }
+
+        for case let file as URL in entries where file.pathExtension == "partial" {
             return false
         }
         return true
+    }
+
+    nonisolated private static func hasContents(_ url: URL) -> Bool {
+        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            return false
+        }
+        return info.isRegularFile == true && (info.fileSize ?? 0) > 0
     }
 
     nonisolated private static func parakeetUnifiedCacheDirectory() -> URL {

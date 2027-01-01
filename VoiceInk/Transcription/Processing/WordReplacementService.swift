@@ -41,49 +41,39 @@ class WordReplacementService {
     ) -> String {
         guard !rules.isEmpty else { return text }
 
-        var modifiedText = text
+        let triggers = rules.flatMap { rule in
+            rule.originalText.split(separator: ",").compactMap { token -> WordReplacementRuleSnapshot? in
+                let phrase = token.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !phrase.isEmpty else { return nil }
+                return WordReplacementRuleSnapshot(originalText: phrase, replacementText: rule.replacementText)
+            }
+        }.sorted { $0.originalText.count > $1.originalText.count }
 
-        // Longest-first so specific triggers match before shorter overlapping ones
-        let sortedReplacements = rules.sorted {
-            $0.originalText.count > $1.originalText.count
-        }
-
-        // Apply replacements (case-insensitive)
-        for replacement in sortedReplacements {
-            let originalGroup = replacement.originalText
-            let replacementText = replacement.replacementText
-
-            let variants = originalGroup
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-                .sorted { $0.count > $1.count }
-
-            for original in variants {
-                let usesBoundaries = usesWordBoundaries(for: original)
-
-                if usesBoundaries {
-                    // Lookarounds instead of \b so punctuation acts as a word boundary.
-                    let escaped = NSRegularExpression.escapedPattern(for: original)
-                    let wordCharacter = Self.boundaryWordCharacterPattern
-                    let pattern = "(?<!\(wordCharacter))\(escaped)(?!\(wordCharacter))"
-                    if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) {
-                        let range = NSRange(modifiedText.startIndex..., in: modifiedText)
-                        modifiedText = regex.stringByReplacingMatches(
-                            in: modifiedText,
-                            options: [],
-                            range: range,
-                            withTemplate: replacementText
-                        )
-                    }
-                } else {
-                    // Fallback substring replace for non-spaced scripts
-                    modifiedText = modifiedText.replacingOccurrences(of: original, with: replacementText, options: .caseInsensitive)
-                }
+        // Match only the original transcript. A replacement is literal output,
+        // even if it contains another trigger, a dollar sign or a backslash.
+        let source = text as NSString
+        var occupied = IndexSet()
+        var edits: [(range: NSRange, text: String)] = []
+        for trigger in triggers {
+            var pattern = NSRegularExpression.escapedPattern(for: trigger.originalText)
+            if usesWordBoundaries(for: trigger.originalText) {
+                pattern = "(?<!\(boundaryWordCharacterPattern))\(pattern)(?!\(boundaryWordCharacterPattern))"
+            }
+            guard let expression = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+            for match in expression.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+                let span = match.range.location..<NSMaxRange(match.range)
+                guard !occupied.intersects(integersIn: span) else { continue }
+                occupied.insert(integersIn: span)
+                edits.append((match.range, trigger.replacementText))
             }
         }
 
-        return modifiedText
+        guard !edits.isEmpty else { return text }
+        let result = NSMutableString(string: text)
+        for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
+            result.replaceCharacters(in: edit.range, with: edit.text)
+        }
+        return result as String
     }
 
     private static func usesWordBoundaries(for text: String) -> Bool {

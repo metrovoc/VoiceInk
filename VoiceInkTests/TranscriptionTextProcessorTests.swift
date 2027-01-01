@@ -70,6 +70,31 @@ struct TranscriptionTextProcessorTests {
         #expect(first.cleanedText.contains("value1999"))
     }
 
+    @Test func replacementsUseTheLongestOriginalMatchAndLiteralOutput() {
+        let result = WordReplacementService.applyReplacements(
+            to: "🎤 New York, NY, York and 東京駅.",
+            rules: [
+                .init(originalText: "York, Yorkshire, Yorkshireman", replacementText: "county"),
+                .init(originalText: "New York", replacementText: "NY"),
+                .init(originalText: "NY", replacementText: #"$1\cash"#),
+                .init(originalText: "東京", replacementText: "Tokyo"),
+                .init(originalText: "Tokyo", replacementText: "capital")
+            ]
+        )
+        #expect(result == #"🎤 NY, $1\cash, county and Tokyo駅."#)
+    }
+
+    @Test func circularReplacementsSwapEachOccurrenceOnce() {
+        let result = WordReplacementService.applyReplacements(
+            to: "up down up",
+            rules: [
+                .init(originalText: "up", replacementText: "down"),
+                .init(originalText: "down", replacementText: "up")
+            ]
+        )
+        #expect(result == "down up down")
+    }
+
     @Test func wordReplacementsDoNotMatchInsideUnicodeWords() {
         let result = WordReplacementService.applyReplacements(
             to: "Please do not change vergrößern, but change ERN.",

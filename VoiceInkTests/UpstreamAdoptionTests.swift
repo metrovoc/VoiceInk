@@ -1,11 +1,93 @@
 import AppKit
 import AVFoundation
 import CoreGraphics
+import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import VoiceInk_CE
 
 struct UpstreamAdoptionTests {
+    @Test func partialBackupsPreserveAbsentSectionsAcrossRoundTrips() throws {
+        let decoder = JSONDecoder()
+        for json in ["{}", #"{"version":"1"}"#, #"{"customPrompts":null,"modeConfigs":null}"#] {
+            let backup = try decoder.decode(BackupFile.self, from: Data(json.utf8))
+            #expect(backup.availableCategories.isEmpty)
+        }
+
+        let dictionary = try decoder.decode(BackupFile.self, from: Data(#"{"wordReplacements":{"one":"two"}}"#.utf8))
+        #expect(dictionary.availableCategories == [.dictionary])
+        let restored = try decoder.decode(BackupFile.self, from: JSONEncoder().encode(dictionary))
+        #expect(restored.customPrompts == nil)
+        #expect(restored.modeConfigs == nil)
+        #expect(restored.availableCategories == [.dictionary])
+
+        let legacy = try decoder.decode(BackupFile.self, from: Data(#"{"powerModeConfigs":[],"customPrompts":[]}"#.utf8))
+        #expect(legacy.availableCategories == [.prompts, .modes])
+        #expect(legacy.modeConfigs?.isEmpty == true)
+    }
+
+    @Test func shortcutTimeoutsBackOffAndRecoverAfterAQuietPeriod() {
+        var history = ShortcutMonitor.TimeoutHistory()
+        #expect(history.record(at: 10) == nil)
+        #expect(history.record(at: 12) == nil)
+        #expect(history.record(at: 16) == 15)
+        #expect(history.record(at: 16.1) == nil)
+        #expect(history.record(at: 32) == nil)
+        #expect(history.record(at: 33) == nil)
+        #expect(history.record(at: 34) == 30)
+        #expect(history.record(at: 130) == nil)
+        #expect(history.record(at: 131) == nil)
+        #expect(history.record(at: 132) == 15)
+    }
+
+    @Test func functionKeysKeepRecordingThroughAppSwitches() {
+        let tab = UInt16(kVK_Tab)
+        let f16 = UInt16(kVK_F16)
+        let record = Shortcut.key(keyCode: f16, modifierFlags: [.function])
+        #expect(!record.isInterruptedByAdditionalKeyDown(keyCode: tab))
+        #expect(Shortcut.key(keyCode: f16, modifierFlags: .command).isInterruptedByAdditionalKeyDown(keyCode: tab))
+        #expect(Shortcut.rightCommand.isInterruptedByAdditionalKeyDown(keyCode: tab))
+        #expect(Shortcut.key(keyCode: UInt16(kVK_ANSI_V), modifierFlags: []).isInterruptedByAdditionalKeyDown(keyCode: tab))
+    }
+
+    @MainActor
+    @Test func blankPasteCannotTriggerAutoSend() async {
+        for text in ["", "   ", "\t\n\u{3000}"] {
+            let result = await CursorPaster.startPasteAtCursor(text, autoSendKey: .enter).value
+            #expect(result == .commandNotPosted)
+        }
+    }
+
+    @MainActor
+    @Test func onlyTemporaryPastesCarryPrivacyMarkers() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let watcher = PasteReadWatcher(text: "private dictation")
+        #expect(watcher.write(to: board, transient: true, sessionID: "test"))
+        #expect(board.types?.contains(ClipboardManager.concealedType) == true)
+        #expect(board.types?.contains(ClipboardManager.transientType) == true)
+        #expect(board.string(forType: .string) == "private dictation")
+        #expect(board.string(forType: ClipboardManager.pasteSessionType) == "test")
+        let persistent = PasteReadWatcher(text: "saved")
+        #expect(persistent.write(to: board, transient: false, sessionID: nil))
+        #expect(board.types?.contains(ClipboardManager.concealedType) == false)
+        #expect(board.string(forType: .string) == "saved")
+    }
+
+    @Test func vocabularyFitsBothStreamingAndFileRequestBudgets() {
+        let terms = (1...1_001).map { "word-\($0)" }
+        #expect(SpeechmaticsProvider.requestTerms(terms) == Array(terms.prefix(1_000)))
+        let full = String(repeating: "a", count: 7_997)
+        #expect(SonioxProvider.requestTerms([full, "b"]) == [full])
+        #expect(SonioxProvider.requestTerms([String(repeating: "字", count: 4_000), "CE"]) == ["CE"])
+    }
+
+    @Test func soundVolumePreservesRelativeLevels() {
+        #expect(SoundPlaybackEngine.playbackVolume(base: 0.4, gain: 0.5) == 0.2)
+        #expect(SoundPlaybackEngine.playbackVolume(base: 1, gain: 1) == 1)
+        #expect(SoundPlaybackEngine.playbackVolume(base: 0.3, gain: 0) == 0)
+    }
+
     @Test func cartesiaProviderUsesInk2EnglishOnly() {
         let provider = CartesiaProvider()
         let model = provider.models[0]
@@ -719,6 +801,13 @@ struct UpstreamAdoptionTests {
 
         #expect(!FluidAudioModelManager.modelFileIsReady(at: model))
         try Data([0x01]).write(to: model.appendingPathComponent("coremldata.bin"))
+        #expect(!FluidAudioModelManager.modelFileIsReady(at: model))
+        try Data([0x02]).write(to: model.appendingPathComponent("model.mil"))
+        let weights = model.appendingPathComponent("weights/weight.bin")
+        try FileManager.default.createDirectory(at: weights.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: weights)
+        #expect(!FluidAudioModelManager.modelFileIsReady(at: model))
+        try Data([0x03]).write(to: weights)
         #expect(FluidAudioModelManager.modelFileIsReady(at: model))
         try Data().write(to: model.appendingPathComponent("download.partial"))
         #expect(!FluidAudioModelManager.modelFileIsReady(at: model))

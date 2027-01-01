@@ -45,20 +45,20 @@ enum BackupImporter {
             )
         }
 
-        if categories.contains(.prompts) {
-            enhancementService.customPrompts = backup.customPrompts
+        if categories.contains(.prompts), let customPrompts = backup.customPrompts {
+            enhancementService.customPrompts = customPrompts
             shouldRepairModePromptSelections = true
-            print("Successfully imported \(backup.customPrompts.count) prompts.")
+            print("Successfully imported \(customPrompts.count) prompts.")
         }
 
-        if categories.contains(.modes) {
+        if categories.contains(.modes), let modeConfigs = backup.modeConfigs {
             let modeManager = ModeManager.shared
             for config in modeManager.configurations {
                 ShortcutStore.removeShortcutStorage(for: .mode(config.id))
             }
 
-            modeManager.configurations = backup.modeConfigs
-            let importedModeIds = Set(backup.modeConfigs.map(\.id))
+            modeManager.configurations = modeConfigs
+            let importedModeIds = Set(modeConfigs.map(\.id))
 
             if let shortcuts = backup.modeShortcuts {
                 for (idString, shortcutBackup) in shortcuts {
@@ -82,7 +82,7 @@ enum BackupImporter {
                     _ = emojiManager.addCustomEmoji(emoji)
                 }
             }
-            print("Successfully imported \(backup.modeConfigs.count) Mode configurations.")
+            print("Successfully imported \(modeConfigs.count) Mode configurations.")
         }
 
         if shouldRepairModePromptSelections {
@@ -201,6 +201,9 @@ enum BackupImporter {
         }
         if let restoreClipboard = general.restoreClipboardAfterPaste {
             UserDefaults.standard.set(restoreClipboard, forKey: "restoreClipboardAfterPaste")
+        }
+        if let volume = general.recordingSoundVolume {
+            UserDefaults.standard.set(min(1, max(0, volume)), forKey: SoundPlaybackEngine.volumeKey)
         }
         if let clipboardDelay = general.clipboardRestoreDelay {
             UserDefaults.standard.set(clipboardDelay, forKey: "clipboardRestoreDelay")

@@ -56,11 +56,17 @@ class CursorPaster {
         _ text: String,
         autoSendKey: AutoSendKey
     ) async -> PasteResult {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .commandNotPosted
+        }
         guard ControlPermission.isGranted else {
             logger.error("Paste skipped because full control permission is unavailable: \(ControlPermission.diagnosticValue, privacy: .public)")
+            let copied = ClipboardManager.copyToClipboard(text)
+            let message = copied
+                ? String(localized: "Text copied to the clipboard. Allow VoiceInk CE in \(ControlPermission.settingsName) to paste automatically.")
+                : String(localized: "Failed to copy transcription")
             NotificationManager.shared.showNotification(
-                title: ControlPermission.statusNote
-                    ?? String(localized: "Allow VoiceInk CE in \(ControlPermission.settingsName) to paste text."),
+                title: message,
                 type: .error,
                 duration: 7,
                 actionButton: (String(localized: "Open Settings"), ControlPermission.openSettings)
@@ -106,14 +112,18 @@ class CursorPaster {
             let verdict = await readWatcher.waitForVerdict(processID: targetProcessID)
             if verdict == .notReceived || verdict == .targetUnresponsive {
                 pasteResult = .commandNotReceived
-                let copied = ClipboardManager.copyToClipboard(text)
-                logger.error("Paste command was not received; preserved text on clipboard copied=\(copied, privacy: .public) verdict=\(verdict.rawValue, privacy: .public)")
-                NotificationManager.shared.showNotification(
-                    title: String(localized: "Paste failed. Text copied to the clipboard."),
-                    type: .warning,
-                    duration: 5
-                )
+                logger.error("Paste command was not received: \(verdict.rawValue, privacy: .public)")
             }
+        }
+        if let readWatcher, !pasteResult.didPostPasteCommand,
+           readWatcher.writtenChangeCount == pasteboard?.changeCount {
+            let copied = ClipboardManager.copyToClipboard(text)
+            NotificationManager.shared.showNotification(
+                title: copied ? String(localized: "Paste failed. Text copied to the clipboard.")
+                    : String(localized: "Failed to copy transcription"),
+                type: .warning,
+                duration: 5
+            )
         }
         if pasteResult.didPostPasteCommand, let pasteboard, let savedContents {
             scheduleClipboardRestore(

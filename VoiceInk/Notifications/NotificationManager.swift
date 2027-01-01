@@ -43,6 +43,7 @@ class NotificationManager {
             actionButton: actionButton
         )
         let hostingController = NSHostingController(rootView: notificationView)
+        hostingController.sizingOptions = []
         let size = hostingController.view.fittingSize
 
         let panel = NSPanel(
