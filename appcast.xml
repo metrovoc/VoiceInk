@@ -3,12 +3,12 @@
   <channel>
     <title>VoiceInk CE</title>
     <item>
-      <title>26.10.0</title>
-      <pubDate>Tue, 01 Dec 2026 10:45:18 +0000</pubDate>
-      <sparkle:version>26010000</sparkle:version>
-      <sparkle:shortVersionString>26.10.0</sparkle:shortVersionString>
+      <title>26.11.0</title>
+      <pubDate>Fri, 01 Jan 2027 10:37:00 +0000</pubDate>
+      <sparkle:version>26011000</sparkle:version>
+      <sparkle:shortVersionString>26.11.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/metrovoc/VoiceInk/releases/download/v26.10.0/VoiceInk-CE.dmg" length="17026017" type="application/octet-stream" sparkle:edSignature="dW/8ZBY0lCndR4wCXxUtK6+BwreaU5ytW/0aQydUap9pcqiogQa1YSztLCkOBOHRq/mvhWdlc0Jg7DUpBxNqCQ=="/>
+      <enclosure url="https://github.com/metrovoc/VoiceInk/releases/download/v26.11.0/VoiceInk-CE.dmg" length="17042496" type="application/octet-stream" sparkle:edSignature="+nSfoW1zWkKiOYDpQCgRSCZ3GgtFVfL16vWBgaz4KxrCeYexOiiUBV0yazbyuqr9g831CRGMigxPKWvaYxefCg=="/>
     </item>
   </channel>
 </rss>
